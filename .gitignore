@@ -1,0 +1,16 @@
+# PDF-filer (input og resultat) skal ikkje følgje med til GitHub
+*.pdf
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtuelt miljø
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
