@@ -732,7 +732,36 @@ class MainWindow(QMainWindow):
         self.result_view.set_result(images, msg)
 
 
+def selftest(out_path):
+    """Brukt av byggjeprosessen: lagar ein test-PDF, køyrer alle stega og lagrar."""
+    d = pymupdf.open()
+    for k in range(3):
+        p = d.new_page(width=842, height=1191)
+        if k < 2:
+            p.insert_text((60, 100), f"Test {k + 1}", fontsize=30)
+            for y in range(200, 1100, 12):  # «notelinjer»
+                p.draw_line((60, y), (420, y), width=1.5)
+            p.draw_rect(pymupdf.Rect(20, 20, 800, 1170), color=(0, 0, 0), width=3)
+    s = pdf_ops.Settings(erase_enabled=True, erase_areas=[(0, 0, 0.05, 1)],
+                         crop_enabled=True, crop_right=45, a4_enabled=True,
+                         blank_enabled=True, enhance_enabled=True, enhance_dpi=100)
+    out, removed = pdf_ops.process(d, s)
+    pdf_ops.save(out, out_path)
+    app = QApplication.instance() or QApplication(sys.argv)
+    MainWindow()  # sjekk at GUI-et kan byggjast
+    assert len(out) == 2 and len(removed) == 1, (len(out), removed)
+    print(f"selftest ok: {len(out)} sider -> {out_path}")
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--selftest":
+        try:
+            selftest(sys.argv[2])
+        except BaseException:
+            import traceback
+            traceback.print_exc()
+            os._exit(1)  # unngå feildialog som held att byggjeprosessen
+        return
     app = QApplication(sys.argv)
     app.setApplicationName("PDF-fixer")
     w = MainWindow()
