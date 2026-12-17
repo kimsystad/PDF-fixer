@@ -1,0 +1,4 @@
+pymupdf
+pillow
+PySide6
+PyPDF2  # berre for split_pdf_interactive.py
