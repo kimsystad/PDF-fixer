@@ -1,0 +1,107 @@
+name: Bygg app
+
+# Byggjer PDF-fixer for macOS og Windows.
+# - Ved pull request / manuell køyring: appane kan lastast ned under «Artifacts» på køyringa.
+# - Ved ein versjonstagg (t.d. v1.0.0): det blir laga ein Release med nedlastbare filer.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest      # Apple Silicon (M1 og nyare)
+            asset: PDF-fixer-macOS-AppleSilicon.zip
+          - os: macos-15-intel    # eldre Mac med Intel-prosessor
+            asset: PDF-fixer-macOS-Intel.zip
+          - os: windows-latest
+            asset: PDF-fixer-Windows.exe
+    runs-on: ${{ matrix.os }}
+    env:
+      APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.0.0-dev' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer avhengigheiter
+        run: python -m pip install pymupdf pillow PySide6 pyinstaller
+
+      - name: Bygg
+        shell: bash
+        run: |
+          export APP_VERSION="${APP_VERSION#v}"
+          pyinstaller --noconfirm --clean PDF-fixer.spec
+
+      - name: Test appa (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          dist/PDF-fixer.app/Contents/MacOS/PDF-fixer --selftest "$RUNNER_TEMP/selftest.pdf"
+          test -s "$RUNNER_TEMP/selftest.pdf"
+
+      - name: Test appa (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "selftest.pdf"
+          $p = Start-Process -FilePath "dist\PDF-fixer.exe" -ArgumentList "--selftest", "`"$out`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $out)) { throw "Selftest feila (exit $($p.ExitCode))" }
+
+      - name: Pakk (macOS)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/PDF-fixer.app "${{ matrix.asset }}"
+
+      - name: Pakk (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cp dist/PDF-fixer.exe "${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Lag release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" assets/* \
+            --repo "${{ github.repository }}" \
+            --title "PDF-fixer ${{ github.ref_name }}" \
+            --notes-file - <<'NOTES'
+          ## Last ned
+
+          | Datamaskin | Fil |
+          |---|---|
+          | Mac med Apple-prosessor (M1, M2, M3 …) | **PDF-fixer-macOS-AppleSilicon.zip** |
+          | Eldre Mac med Intel-prosessor | **PDF-fixer-macOS-Intel.zip** |
+          | Windows 10 / 11 | **PDF-fixer-Windows.exe** |
+
+          Usikker på kva Mac du har? Klikk på Apple-menyen  → «Om denne maskinen». Står det «Chip Apple M…», vel du Apple-prosessor.
+
+          Sjå [rettleiinga](https://github.com/${{ github.repository }}#readme) for korleis du opnar appa første gong.
+          NOTES

@@ -197,4 +197,7 @@ def process(src: pymupdf.Document, s: Settings, pages=None, progress=None):
 
 
 def save(doc: pymupdf.Document, path: str):
+    if len(doc) == 0:
+        raise ValueError("Alle sidene blei fjerna, så det er ingenting å lagre.\n"
+                         "Prøv å slå av «Fjern blanke sider» eller auke grensa.")
     doc.save(path, garbage=3, deflate=True)
